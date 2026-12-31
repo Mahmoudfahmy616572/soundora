@@ -47,6 +47,22 @@ _BASE_OPTS = {
 
 _COOKIE_MASTER: str | None = None
 _COOKIE_FILE = os.environ.get("YT_COOKIES", "").strip()
+# GitHub Codespaces secrets pass the cookie *contents* rather than a file path.
+if _COOKIE_FILE and "Netscape HTTP Cookie File" in _COOKIE_FILE:
+    _inline = os.path.join(tempfile.gettempdir(), "yt_cookies_inline.txt")
+    with open(_inline, "w", encoding="utf-8") as _f:
+        _f.write(_COOKIE_FILE if _COOKIE_FILE.endswith("\n") else _COOKIE_FILE + "\n")
+    _COOKIE_MASTER = _inline
+    _COOKIE_FILE = _inline
+    _BASE_OPTS["cookiefile"] = _inline
+elif _COOKIE_FILE and not os.path.exists(_COOKIE_FILE):
+    # Treat any other non-path value as inline Netscape cookie text.
+    _inline = os.path.join(tempfile.gettempdir(), "yt_cookies_inline.txt")
+    with open(_inline, "w", encoding="utf-8") as _f:
+        _f.write(_COOKIE_FILE if _COOKIE_FILE.endswith("\n") else _COOKIE_FILE + "\n")
+    _COOKIE_MASTER = _inline
+    _COOKIE_FILE = _inline
+    _BASE_OPTS["cookiefile"] = _inline
 if not _COOKIE_FILE:
     for _candidate in ("cookies.txt", os.path.join(os.path.dirname(__file__), "cookies.txt")):
         if os.path.exists(_candidate):
@@ -426,19 +442,21 @@ def resolve(request: Request, title: str = Query(...), artist: str = ""):
         raise HTTPException(status_code=400, detail="empty query")
 
     candidates = []
+    last_error = None
     for variant in _query_variants(title, artist):
         try:
             for entry in _search(variant):
                 if entry and entry not in candidates:
                     candidates.append(entry)
-        except Exception:
+        except Exception as e:
+            last_error = str(e)
             continue
         if len(candidates) >= 6:
             break
     if not candidates:
-        raise HTTPException(status_code=404, detail="no result")
+        raise HTTPException(status_code=404, detail=f"no result ({last_error})")
 
-    last_error = None
+
     for entry in candidates:
         if _pick_entry([entry]) is None:
             continue
