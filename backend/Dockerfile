@@ -15,6 +15,7 @@ COPY main.py .
 
 ENV SOUNDORA_CACHE_DIR=/app/audio_cache
 ENV PORT=8000
+ENV CI=true
 
 EXPOSE 8000
 
